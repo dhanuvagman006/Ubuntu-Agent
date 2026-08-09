@@ -25,8 +25,14 @@ from .world_state import (
     WorldState,
 )
 from .killswitch import KillSwitch, KillSwitchEngaged, default_switch
+from .memory import (
+    EpisodicMemory,
+    MemoryStore,
+    PreferenceMemory,
+    WorkingMemory,
+)
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"
 
 __all__ = [
     "Agent",
@@ -50,6 +56,10 @@ __all__ = [
     "KillSwitch",
     "KillSwitchEngaged",
     "default_switch",
+    "MemoryStore",
+    "WorkingMemory",
+    "EpisodicMemory",
+    "PreferenceMemory",
     "AgentResult",
     "Observation",
     "Risk",

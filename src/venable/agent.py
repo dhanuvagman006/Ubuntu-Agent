@@ -22,6 +22,7 @@ from .types import AgentResult, Step
 from .world_state import WorldState
 from .audit import AuditLog
 from .killswitch import KillSwitch, default_switch
+from .memory import MemoryStore
 
 logger = logging.getLogger("venable.agent")
 
@@ -38,6 +39,7 @@ class Agent:
         world_state: Optional[WorldState] = None,
         killswitch: Optional[KillSwitch] = None,
         broker: Optional[PermissionBroker] = None,
+        memory: Optional[MemoryStore] = None,
     ) -> None:
         self.config = config or Config()
         self.planner = planner
@@ -51,6 +53,7 @@ class Agent:
         # every action is recorded and reachable via ``agent.audit.entries()``.
         self.audit = audit if audit is not None else AuditLog()
         self.world_state = world_state or WorldState()
+        self.memory = memory if memory is not None else MemoryStore()
         # The single mandatory execution chokepoint. The agent holds no other
         # path to running a tool.
         self.broker = broker if broker is not None else PermissionBroker(
@@ -59,12 +62,23 @@ class Agent:
             audit=self.audit,
             retry=self.config.retry,
         )
-        # Let a world-state-aware planner read live perception.
-        bind = getattr(self.planner, "bind_world_state", None)
-        if callable(bind):
-            bind(self.world_state)
+        # Let world-state-aware and memory-aware planners read live context.
+        bind_ws = getattr(self.planner, "bind_world_state", None)
+        if callable(bind_ws):
+            bind_ws(self.world_state)
+        bind_mem = getattr(self.planner, "bind_memory", None)
+        if callable(bind_mem):
+            bind_mem(self.memory)
 
     def run(self, goal: str) -> AgentResult:
+        # Fresh scratch for this run; episodic + preferences persist across runs.
+        self.memory.new_run()
+        result = self._run_loop(goal)
+        # Record the task outcome to episodic memory (learning across runs).
+        self.memory.episodic.record_task(goal, result)
+        return result
+
+    def _run_loop(self, goal: str) -> AgentResult:
         result = AgentResult(goal=goal, success=False)
 
         for step_num in range(1, self.config.max_steps + 1):
