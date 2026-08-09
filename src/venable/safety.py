@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .config import Config
+from .killswitch import KillSwitch, default_switch
 from .types import Risk, ToolCall
 
 
@@ -39,9 +40,11 @@ class SafetyGuard:
         self,
         config: Config,
         confirm: Optional[ConfirmCallback] = None,
+        killswitch: Optional[KillSwitch] = None,
     ) -> None:
         self.config = config
         self.confirm = confirm or _deny
+        self.killswitch = killswitch if killswitch is not None else default_switch()
         self._blocked = [re.compile(p) for p in config.blocked_patterns]
 
     def classify(self, call: ToolCall) -> Risk:
@@ -83,6 +86,15 @@ class SafetyGuard:
         return None
 
     def evaluate(self, call: ToolCall) -> Verdict:
+        # Kill switch is checked first: when engaged, nothing is permitted,
+        # regardless of the action's own risk. This is the permission chokepoint.
+        if self.killswitch.is_engaged():
+            return Verdict(
+                allowed=False,
+                risk=Risk.HIGH,
+                reason=f"kill switch engaged: {self.killswitch.reason}",
+            )
+
         risk = self.classify(call)
 
         blocked = self._blocked_reason(call)

@@ -24,8 +24,9 @@ from .world_state import (
     WorldSnapshot,
     WorldState,
 )
+from .killswitch import KillSwitch, KillSwitchEngaged, default_switch
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 __all__ = [
     "Agent",
@@ -45,6 +46,9 @@ __all__ = [
     "WorldSnapshot",
     "WindowInfo",
     "ElementInfo",
+    "KillSwitch",
+    "KillSwitchEngaged",
+    "default_switch",
     "AgentResult",
     "Observation",
     "Risk",

@@ -48,12 +48,32 @@ Use a model instead of the rule parser with `--planner llm` (needs
 | `venable.types` | Plain dataclasses: `ToolCall`, `Observation`, `Step`, `AgentResult`, `Risk` |
 | `venable.config` | Config + workspace sandbox (env-overridable via `VENABLE_*`) |
 | `venable.tools` | `shell`, file ops, `screenshot`, `find_on_screen`, and input: `click`/`move_mouse`/`type_text`/`press_key`/`hotkey`/`wait` |
-| `venable.safety` | Risk classification, blocked-pattern denylist, confirmation gating |
+| `venable.safety` | Risk classification, blocked-pattern denylist, confirmation gating, kill-switch check |
 | `venable.planner` | `ScriptedPlanner`, `RuleBasedPlanner`, `ReactivePlanner`, `LLMPlanner` |
-| `venable.agent` | The perceive/plan/gate/act loop, with retry/recovery |
+| `venable.agent` | The perceive/plan/gate/act loop, with retry/recovery and emergency-stop halt |
+| `venable.killswitch` | Global thread-safe emergency stop |
 | `venable.world_state` | Thread-safe store of latest perception + recent observations |
 | `venable.audit` | JSONL audit trail of every action, verdict, and observation |
 | `venable.cli` | `venable` command-line entry point |
+
+### Kill switch (emergency stop)
+
+A process-global, thread-safe `KillSwitch`. Once tripped it halts the agent loop
+immediately and denies every action at the permission chokepoint until reset —
+whatever the planner wants, whatever a tool is about to do.
+
+```python
+from venable import killswitch
+killswitch.trip("operator hit stop")   # or kill -USR1 <pid> with a signal handler
+killswitch.is_engaged()                 # True
+killswitch.reset()                      # allow actions again
+```
+
+Enforcement is defense-in-depth: the `SafetyGuard` checks the switch *first* in
+`evaluate` (the authoritative gate, holds even if tripped from another thread
+mid-run), and the agent checks it at the top of every step for an immediate
+halt. Wire it to an OS signal with `killswitch.install_signal_handler()`. A
+single in-flight action completes; nothing new starts.
 
 ### World state
 
@@ -125,6 +145,8 @@ before execution:
   callback (interactive prompt in the CLI). Denied by default when no human is
   wired in, so the agent is safe-by-default.
 - **Dry-run** — `--dry-run` simulates side effects without performing them.
+- **Kill switch** — a global emergency stop halts the loop and denies all
+  actions at the chokepoint until reset.
 
 ## Extending
 
