@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "venable"
+version = "0.1.0"
+description = "Venable — an AI Operating Agent that operates the computer, not just chats."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Ubuntu-Agent contributors" }]
+keywords = ["agent", "automation", "llm", "desktop", "operating-agent"]
+dependencies = []
+
+[project.optional-dependencies]
+llm = ["anthropic>=0.34"]
+gui = ["mss>=9.0"]
+dev = ["pytest>=7.4", "pytest-cov>=4.1"]
+
+[project.scripts]
+venable = "venable.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/dhanuvagman006/Ubuntu-Agent"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["src"]
