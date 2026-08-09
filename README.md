@@ -47,12 +47,39 @@ Use a model instead of the rule parser with `--planner llm` (needs
 | --- | --- |
 | `venable.types` | Plain dataclasses: `ToolCall`, `Observation`, `Step`, `AgentResult`, `Risk` |
 | `venable.config` | Config + workspace sandbox (env-overridable via `VENABLE_*`) |
-| `venable.tools` | `shell`, file ops, `screenshot`, and input: `click`/`move_mouse`/`type_text`/`press_key`/`hotkey`/`wait` |
+| `venable.tools` | `shell`, file ops, `screenshot`, `find_on_screen`, and input: `click`/`move_mouse`/`type_text`/`press_key`/`hotkey`/`wait` |
 | `venable.safety` | Risk classification, blocked-pattern denylist, confirmation gating |
-| `venable.planner` | `ScriptedPlanner`, `RuleBasedPlanner`, `LLMPlanner` |
-| `venable.agent` | The perceive/plan/gate/act loop |
+| `venable.planner` | `ScriptedPlanner`, `RuleBasedPlanner`, `ReactivePlanner`, `LLMPlanner` |
+| `venable.agent` | The perceive/plan/gate/act loop, with retry/recovery |
 | `venable.audit` | JSONL audit trail of every action, verdict, and observation |
 | `venable.cli` | `venable` command-line entry point |
+
+### The see-find-act loop
+
+`ReactivePlanner` closes the perception loop for GUI work: it screenshots,
+locates a target with `find_on_screen` (OCR text or an image template), and
+clicks *where the target was actually found* — coordinates flow from the
+observation into the next action. If the target isn't found it re-perceives and
+retries, then gives up cleanly.
+
+```python
+from venable import Agent, ReactivePlanner
+Agent(ReactivePlanner()).run("Sign In")          # find and click the "Sign In" text
+Agent(ReactivePlanner()).run("image:button.png")  # match an image template instead
+```
+
+### Retry & recovery
+
+Failed actions can be retried automatically via a `RetryPolicy` on the config:
+
+```python
+from venable import Config, RetryPolicy
+cfg = Config()
+cfg.retry = RetryPolicy(max_retries=3, backoff_s=0.5, tools=("shell",))
+```
+
+Every attempt (including retries) is written to the audit log, and the final
+observation carries an `attempts` count.
 
 Input tools (mouse/keyboard) and screen capture use a **pluggable backend**:
 they auto-detect a real backend (`pyautogui`/`mss`) when a display is present,

@@ -12,7 +12,7 @@ from .input import (
     TypeTextTool,
     WaitTool,
 )
-from .perception import ScreenshotTool
+from .perception import FindOnScreenTool, ScreenshotTool
 from .shell import ShellTool
 
 __all__ = [
@@ -24,6 +24,7 @@ __all__ = [
     "ListDirTool",
     "DeleteFileTool",
     "ScreenshotTool",
+    "FindOnScreenTool",
     "ClickTool",
     "MoveMouseTool",
     "TypeTextTool",
@@ -44,6 +45,7 @@ def default_registry(config: Config) -> ToolRegistry:
             ListDirTool(config),
             DeleteFileTool(config),
             ScreenshotTool(config),
+            FindOnScreenTool(config),
             ClickTool(config),
             MoveMouseTool(config),
             TypeTextTool(config),

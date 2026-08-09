@@ -59,7 +59,7 @@ class SafetyGuard:
         # actions, so they carry medium risk.
         if call.tool in {"click", "move_mouse", "type_text", "press_key", "hotkey"}:
             return Risk.MEDIUM
-        if call.tool in {"read_file", "list_dir", "screenshot", "wait", "done"}:
+        if call.tool in {"read_file", "list_dir", "screenshot", "find_on_screen", "wait", "done"}:
             return Risk.SAFE
         # Unknown tools are treated conservatively.
         return Risk.MEDIUM

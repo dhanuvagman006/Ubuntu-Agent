@@ -121,6 +121,62 @@ class RuleBasedPlanner:
         return DONE
 
 
+class ReactivePlanner:
+    """A see-find-act planner that branches on prior observations.
+
+    It drives the canonical GUI loop: look at the screen, find a target, and
+    click it where it was found — reading the coordinates out of the
+    ``find_on_screen`` observation rather than hard-coding them. If the target
+    isn't found it retries up to ``max_attempts`` (re-screenshotting each time),
+    then gives up.
+
+    The goal string is the target to locate. Prefix with ``image:`` to match an
+    image template instead of OCR text (e.g. ``image:button.png``).
+    """
+
+    def __init__(self, max_attempts: int = 3) -> None:
+        self.max_attempts = max_attempts
+
+    @staticmethod
+    def _parse_target(goal: str) -> tuple[str, str]:
+        goal = goal.strip()
+        if goal.startswith("image:"):
+            return "image", goal[len("image:"):].strip()
+        return "text", goal
+
+    def next_action(self, goal: str, history: Sequence[Step]) -> ToolCall:
+        kind, target = self._parse_target(goal)
+
+        if not history:
+            return ToolCall("screenshot", {"path": "reactive.png"}, reason="perceive screen")
+
+        last = history[-1]
+        tool = last.call.tool
+        obs = last.observation
+
+        if tool == "screenshot":
+            return ToolCall(
+                "find_on_screen",
+                {"target": target, "kind": kind},
+                reason=f"locate {target!r}",
+            )
+
+        if tool == "find_on_screen":
+            if obs.ok and obs.data.get("found"):
+                x, y = obs.data["x"], obs.data["y"]
+                return ToolCall("click", {"x": x, "y": y}, reason=f"click located target at ({x},{y})")
+            # Not found: count how many find attempts we've made and retry or give up.
+            attempts = sum(1 for s in history if s.call.tool == "find_on_screen")
+            if attempts < self.max_attempts:
+                return ToolCall("screenshot", {"path": "reactive.png"}, reason="re-perceive and retry")
+            return ToolCall("done", reason=f"target {target!r} not found after {attempts} attempts")
+
+        if tool == "click":
+            return ToolCall("done", reason="target clicked")
+
+        return DONE
+
+
 class LLMPlanner:
     """Ask an Anthropic model for the next action as JSON.
 

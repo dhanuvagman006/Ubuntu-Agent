@@ -43,6 +43,26 @@ DEFAULT_BLOCKED_PATTERNS: List[str] = [
 
 
 @dataclass
+class RetryPolicy:
+    """Controls automatic re-execution of failed actions.
+
+    ``max_retries`` is the number of *additional* attempts after the first.
+    Retries apply only to tools named in ``tools`` unless ``all_tools`` is set.
+    Backoff is linear: attempt *n* waits ``backoff_s * n`` seconds.
+    """
+
+    max_retries: int = 0
+    backoff_s: float = 0.0
+    tools: tuple = ()
+    all_tools: bool = False
+
+    def applies_to(self, tool: str) -> bool:
+        if self.max_retries <= 0:
+            return False
+        return self.all_tools or tool in self.tools
+
+
+@dataclass
 class Config:
     workspace: Path = field(
         default_factory=lambda: Path(
@@ -61,6 +81,12 @@ class Config:
     )
     blocked_patterns: List[str] = field(
         default_factory=lambda: list(DEFAULT_BLOCKED_PATTERNS)
+    )
+    retry: "RetryPolicy" = field(
+        default_factory=lambda: RetryPolicy(
+            max_retries=_env_int("VENABLE_MAX_RETRIES", 0),
+            all_tools=_env_bool("VENABLE_RETRY_ALL", False),
+        )
     )
 
     def __post_init__(self) -> None:

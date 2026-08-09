@@ -10,11 +10,12 @@ step budget is exhausted, or an executed action fails (configurable).
 from __future__ import annotations
 
 import logging
+import time
 from typing import Optional
 
 from .config import Config
 from .planner import Planner
-from .safety import SafetyGuard
+from .safety import SafetyGuard, Verdict
 from .tools import ToolRegistry, default_registry
 from .types import AgentResult, Observation, Step, ToolCall
 
@@ -44,6 +45,36 @@ class Agent:
             return Observation(tool=call.tool, ok=False, error=f"unknown tool: {call.tool}")
         return tool.execute(call.args)
 
+    def _execute_with_retry(
+        self, step_num: int, call: ToolCall, verdict: Verdict
+    ) -> Observation:
+        """Execute a call, retrying failures per the configured RetryPolicy.
+
+        Every attempt (including retries) is recorded to the audit log so the
+        trail reflects what actually happened on the machine.
+        """
+        policy = self.config.retry
+        attempt = 0
+        while True:
+            attempt += 1
+            obs = self._execute(call)
+            obs.data["attempt"] = attempt
+            if self.audit is not None:
+                self.audit.record(step_num, call, verdict, obs)
+
+            can_retry = (
+                not obs.ok
+                and policy.applies_to(call.tool)
+                and attempt <= policy.max_retries
+            )
+            if not can_retry:
+                obs.data["attempts"] = attempt
+                return obs
+
+            logger.debug("step %d: attempt %d failed, retrying", step_num, attempt)
+            if policy.backoff_s:
+                time.sleep(policy.backoff_s * attempt)
+
     def run(self, goal: str) -> AgentResult:
         result = AgentResult(goal=goal, success=False)
 
@@ -70,9 +101,7 @@ class Agent:
                 result.message = f"stopped: {obs.error}"
                 return result
 
-            obs = self._execute(call)
-            if self.audit is not None:
-                self.audit.record(step_num, call, verdict, obs)
+            obs = self._execute_with_retry(step_num, call, verdict)
             result.steps.append(Step(call=call, observation=obs))
             logger.debug("step %d: %s", step_num, obs.summary)
 

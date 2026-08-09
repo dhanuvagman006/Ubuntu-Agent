@@ -67,3 +67,99 @@ class ScreenshotTool(Tool):
             output=f"captured {width}x{height} screenshot to {path}",
             data={"width": width, "height": height, "path": str(target)},
         )
+
+
+# A locator returns the center (x, y) of a match plus a confidence in [0, 1],
+# or None when the target isn't found on screen.
+Locator = Callable[[str, str], Optional[tuple[int, int, float]]]
+
+
+def _default_locator() -> Optional[Locator]:
+    if not os.environ.get("DISPLAY") and os.name != "nt":
+        return None
+    try:  # pragma: no cover - requires a display
+        import pyautogui  # type: ignore
+    except Exception:
+        return None
+
+    def _locate(kind: str, target: str) -> Optional[tuple[int, int, float]]:  # pragma: no cover
+        if kind == "image":
+            try:
+                point = pyautogui.locateCenterOnScreen(target, confidence=0.8)
+            except Exception:
+                point = None
+            if point is not None:
+                return int(point.x), int(point.y), 0.8
+            return None
+        if kind == "text":
+            try:
+                import pytesseract  # type: ignore
+                from PIL import Image  # type: ignore
+            except Exception:
+                return None
+            shot = pyautogui.screenshot()
+            data = pytesseract.image_to_data(shot, output_type=pytesseract.Output.DICT)
+            for i, word in enumerate(data["text"]):
+                if target.lower() in word.lower() and word.strip():
+                    cx = data["left"][i] + data["width"][i] // 2
+                    cy = data["top"][i] + data["height"][i] // 2
+                    conf = max(0.0, float(data.get("conf", ["0"])[i]) / 100.0)
+                    return cx, cy, conf
+            return None
+        return None
+
+    return _locate
+
+
+class FindOnScreenTool(Tool):
+    """Locate a target on screen and return its coordinates.
+
+    Two match kinds:
+      * ``image`` — a template image file (path in the workspace) matched
+        against the screen.
+      * ``text`` — a substring located via OCR.
+
+    Closing the perception loop: the returned ``x``/``y`` in ``data`` can be fed
+    straight into a ``click`` action by a reactive planner.
+    """
+
+    name = "find_on_screen"
+    description = "Find a target (image template or text) on screen; return its coordinates."
+
+    def __init__(self, config: Config, locator: Optional[Locator] = None) -> None:
+        super().__init__(config)
+        self._locator = locator if locator is not None else _default_locator()
+
+    @property
+    def available(self) -> bool:
+        return self._locator is not None
+
+    def run(self, target: str = "", kind: str = "text", **_: Any) -> Observation:
+        if not self.available:
+            return Observation(
+                tool=self.name,
+                ok=False,
+                error="no screen locator available (headless environment)",
+                data={"available": False, "found": False},
+            )
+        target = str(target).strip()
+        if not target:
+            return Observation(tool=self.name, ok=False, error="empty target", data={"found": False})
+        if kind not in {"text", "image"}:
+            return Observation(tool=self.name, ok=False, error=f"invalid kind: {kind}", data={"found": False})
+
+        result = self._locator(kind, target)  # type: ignore[misc]
+        if result is None:
+            return Observation(
+                tool=self.name,
+                ok=False,
+                error=f"{kind} target not found: {target!r}",
+                data={"found": False},
+            )
+        x, y, confidence = result
+        return Observation(
+            tool=self.name,
+            ok=True,
+            output=f"found {kind} {target!r} at ({x},{y}) confidence={confidence:.2f}",
+            data={"found": True, "x": int(x), "y": int(y), "confidence": float(confidence)},
+        )

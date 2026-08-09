@@ -7,21 +7,29 @@ from __future__ import annotations
 
 from .agent import Agent
 from .audit import AuditLog
-from .config import Config
-from .planner import LLMPlanner, Planner, RuleBasedPlanner, ScriptedPlanner
+from .config import Config, RetryPolicy
+from .planner import (
+    LLMPlanner,
+    Planner,
+    ReactivePlanner,
+    RuleBasedPlanner,
+    ScriptedPlanner,
+)
 from .safety import SafetyGuard, Verdict
 from .tools import ToolRegistry, default_registry
 from .types import AgentResult, Observation, Risk, Step, ToolCall
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "Agent",
     "AuditLog",
     "Config",
+    "RetryPolicy",
     "Planner",
     "ScriptedPlanner",
     "RuleBasedPlanner",
+    "ReactivePlanner",
     "LLMPlanner",
     "SafetyGuard",
     "Verdict",
