@@ -48,13 +48,28 @@ Use a model instead of the rule parser with `--planner llm` (needs
 | `venable.types` | Plain dataclasses: `ToolCall`, `Observation`, `Step`, `AgentResult`, `Risk` |
 | `venable.config` | Config + workspace sandbox (env-overridable via `VENABLE_*`) |
 | `venable.tools` | `shell`, file ops, `screenshot`, `find_on_screen`, and input: `click`/`move_mouse`/`type_text`/`press_key`/`hotkey`/`wait` |
-| `venable.safety` | Risk classification, blocked-pattern denylist, confirmation gating, kill-switch check |
+| `venable.safety` | `PermissionBroker` (mandatory chokepoint) + `SafetyGuard` (risk/kill-switch/policy) |
 | `venable.planner` | `ScriptedPlanner`, `RuleBasedPlanner`, `ReactivePlanner`, `LLMPlanner` |
 | `venable.agent` | The perceive/plan/gate/act loop, with retry/recovery and emergency-stop halt |
 | `venable.killswitch` | Global thread-safe emergency stop |
 | `venable.world_state` | Thread-safe store of latest perception + recent observations |
 | `venable.audit` | JSONL audit trail of every action, verdict, and observation |
 | `venable.cli` | `venable` command-line entry point |
+
+### Permission broker
+
+All execution flows through one mandatory chokepoint. The agent never runs a
+tool itself; it hands every call to the `PermissionBroker`, which consults — in
+order — the kill switch, risk classification, and policy (blocked patterns,
+workspace confinement, confirmation) via the `SafetyGuard`, and only then runs
+the tool. A denied call yields a blocked observation and is never executed.
+Every attempt, blocked or run, is audited at the same point it's enforced.
+
+```
+call ─▶ broker.execute ─▶ guard.evaluate (kill switch ▸ risk ▸ policy)
+                           ├─ denied  ─▶ blocked observation (never runs)
+                           └─ allowed ─▶ tool.execute (with retry) ─▶ observation
+```
 
 ### Kill switch (emergency stop)
 

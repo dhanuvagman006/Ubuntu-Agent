@@ -15,7 +15,7 @@ from .planner import (
     RuleBasedPlanner,
     ScriptedPlanner,
 )
-from .safety import SafetyGuard, Verdict
+from .safety import PermissionBroker, SafetyGuard, Verdict
 from .tools import ToolRegistry, default_registry
 from .types import AgentResult, Observation, Risk, Step, ToolCall
 from .world_state import (
@@ -26,7 +26,7 @@ from .world_state import (
 )
 from .killswitch import KillSwitch, KillSwitchEngaged, default_switch
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 
 __all__ = [
     "Agent",
@@ -39,6 +39,7 @@ __all__ = [
     "ReactivePlanner",
     "LLMPlanner",
     "SafetyGuard",
+    "PermissionBroker",
     "Verdict",
     "ToolRegistry",
     "default_registry",

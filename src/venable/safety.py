@@ -1,24 +1,37 @@
 """Safety layer.
 
-Every ToolCall is evaluated before execution. The guard can:
-  * hard-block an action (blocked pattern, escaping the workspace),
-  * require confirmation for risky actions,
-  * allow it through.
+Actuator calls never execute directly. They pass through a single mandatory
+``PermissionBroker`` that is the only path to running a tool. For each call the
+broker consults, in order:
 
-The confirmation callback lets a host application (CLI prompt, GUI dialog,
-policy engine) decide interactively. By default confirmations are denied, which
-keeps the agent safe-by-default when no human is wired in.
+  * the **kill switch** — engaged means deny everything;
+  * **risk classification** — how dangerous the action is;
+  * **policy** — blocked-pattern denylist, workspace confinement, and
+    confirmation gating for risky actions.
+
+Only if all of these permit does the broker execute the tool (with retry). The
+risk/kill-switch/policy checks live in ``SafetyGuard.evaluate``; the broker wraps
+that decision around execution so nothing runs ungated.
+
+The confirmation callback lets a host application (CLI prompt, GUI dialog, policy
+engine) decide interactively. By default confirmations are denied, which keeps
+the agent safe-by-default when no human is wired in.
 """
 from __future__ import annotations
 
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
-from .config import Config
+from .config import Config, RetryPolicy
 from .killswitch import KillSwitch, default_switch
-from .types import Risk, ToolCall
+from .types import Observation, Risk, ToolCall
+
+if TYPE_CHECKING:
+    from .audit import AuditLog
+    from .tools import ToolRegistry
 
 
 @dataclass
@@ -114,3 +127,74 @@ class SafetyGuard:
                     reason="not approved by confirmation policy",
                 )
         return Verdict(allowed=True, risk=risk)
+
+class PermissionBroker:
+    """The single mandatory chokepoint for executing actuator calls.
+
+    Nothing runs a tool except this broker. ``execute`` evaluates the call
+    through the ``SafetyGuard`` (kill switch, then risk classification, then
+    policy) and only runs the tool if permitted. A denied call yields a blocked
+    Observation and is never executed. Every attempt — blocked or run, including
+    retries — is recorded to the audit log, so the permission decision and its
+    result are captured at the same point they are enforced.
+    """
+
+    def __init__(
+        self,
+        registry: "ToolRegistry",
+        guard: SafetyGuard,
+        audit: Optional["AuditLog"] = None,
+        retry: Optional[RetryPolicy] = None,
+    ) -> None:
+        self.registry = registry
+        self.guard = guard
+        self.audit = audit
+        self.retry = retry if retry is not None else RetryPolicy()
+
+    def evaluate(self, call: ToolCall) -> Verdict:
+        """Expose the permission decision without executing (dry check)."""
+        return self.guard.evaluate(call)
+
+    def execute(self, call: ToolCall, step_num: int = 1) -> Observation:
+        """Gate then run. The only way an actuator ever executes."""
+        verdict = self.guard.evaluate(call)
+        if not verdict.allowed:
+            obs = Observation(
+                tool=call.tool,
+                ok=False,
+                error=f"blocked by safety guard: {verdict.reason}",
+                data={"risk": verdict.risk.value, "blocked": True},
+            )
+            self._audit(step_num, call, verdict, obs)
+            return obs
+        return self._run_with_retry(step_num, call, verdict)
+
+    # -- internals ----------------------------------------------------------
+    def _run_once(self, call: ToolCall) -> Observation:
+        tool = self.registry.get(call.tool)
+        if tool is None:
+            return Observation(tool=call.tool, ok=False, error=f"unknown tool: {call.tool}")
+        return tool.execute(call.args)
+
+    def _run_with_retry(self, step_num: int, call: ToolCall, verdict: Verdict) -> Observation:
+        attempt = 0
+        while True:
+            attempt += 1
+            obs = self._run_once(call)
+            obs.data["attempt"] = attempt
+            self._audit(step_num, call, verdict, obs)
+
+            can_retry = (
+                not obs.ok
+                and self.retry.applies_to(call.tool)
+                and attempt <= self.retry.max_retries
+            )
+            if not can_retry:
+                obs.data["attempts"] = attempt
+                return obs
+            if self.retry.backoff_s:
+                time.sleep(self.retry.backoff_s * attempt)
+
+    def _audit(self, step_num, call, verdict, obs) -> None:
+        if self.audit is not None:
+            self.audit.record(step_num, call, verdict, obs)
