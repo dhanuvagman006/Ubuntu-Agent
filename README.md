@@ -51,8 +51,34 @@ Use a model instead of the rule parser with `--planner llm` (needs
 | `venable.safety` | Risk classification, blocked-pattern denylist, confirmation gating |
 | `venable.planner` | `ScriptedPlanner`, `RuleBasedPlanner`, `ReactivePlanner`, `LLMPlanner` |
 | `venable.agent` | The perceive/plan/gate/act loop, with retry/recovery |
+| `venable.world_state` | Thread-safe store of latest perception + recent observations |
 | `venable.audit` | JSONL audit trail of every action, verdict, and observation |
 | `venable.cli` | `venable` command-line entry point |
+
+### World state
+
+A central, thread-safe `WorldState` holds the agent's live picture of the
+machine: the active window, the focused element, the latest screen
+text/accessibility snapshot, and a bounded ring of recent observations.
+Perception writes to it; planners and the agent read from it.
+
+The agent ingests every observation into the store automatically. Perception
+tools surface world facts by including any of `active_window`,
+`focused_element`, `screen_text`, or `accessibility` in their observation
+`data`; the store merges them. Readers get an immutable `WorldSnapshot` (copied
+collections, monotonic `revision`) so concurrent perception and planning never
+tear a read.
+
+```python
+from venable import Agent, WorldState
+
+class MyPlanner:
+    def bind_world_state(self, world): self.world = world   # agent calls this
+    def next_action(self, goal, history):
+        snap = self.world.snapshot()
+        if snap.active_window and snap.text_contains("sign in"):
+            ...  # decide based on live perception
+```
 
 ### The see-find-act loop
 

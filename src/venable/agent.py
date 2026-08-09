@@ -18,6 +18,7 @@ from .planner import Planner
 from .safety import SafetyGuard, Verdict
 from .tools import ToolRegistry, default_registry
 from .types import AgentResult, Observation, Step, ToolCall
+from .world_state import WorldState
 
 logger = logging.getLogger("venable.agent")
 
@@ -31,6 +32,7 @@ class Agent:
         guard: Optional[SafetyGuard] = None,
         stop_on_error: bool = False,
         audit=None,
+        world_state: Optional[WorldState] = None,
     ) -> None:
         self.config = config or Config()
         self.planner = planner
@@ -38,6 +40,11 @@ class Agent:
         self.guard = guard or SafetyGuard(self.config)
         self.stop_on_error = stop_on_error
         self.audit = audit
+        self.world_state = world_state or WorldState()
+        # Let a world-state-aware planner read live perception.
+        bind = getattr(self.planner, "bind_world_state", None)
+        if callable(bind):
+            bind(self.world_state)
 
     def _execute(self, call: ToolCall) -> Observation:
         tool = self.registry.get(call.tool)
@@ -97,11 +104,13 @@ class Agent:
                 )
                 if self.audit is not None:
                     self.audit.record(step_num, call, verdict, obs)
+                self.world_state.ingest_observation(obs)
                 result.steps.append(Step(call=call, observation=obs))
                 result.message = f"stopped: {obs.error}"
                 return result
 
             obs = self._execute_with_retry(step_num, call, verdict)
+            self.world_state.ingest_observation(obs)
             result.steps.append(Step(call=call, observation=obs))
             logger.debug("step %d: %s", step_num, obs.summary)
 

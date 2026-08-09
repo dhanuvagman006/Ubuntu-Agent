@@ -18,8 +18,14 @@ from .planner import (
 from .safety import SafetyGuard, Verdict
 from .tools import ToolRegistry, default_registry
 from .types import AgentResult, Observation, Risk, Step, ToolCall
+from .world_state import (
+    ElementInfo,
+    WindowInfo,
+    WorldSnapshot,
+    WorldState,
+)
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 __all__ = [
     "Agent",
@@ -35,6 +41,10 @@ __all__ = [
     "Verdict",
     "ToolRegistry",
     "default_registry",
+    "WorldState",
+    "WorldSnapshot",
+    "WindowInfo",
+    "ElementInfo",
     "AgentResult",
     "Observation",
     "Risk",
