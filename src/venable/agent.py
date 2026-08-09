@@ -19,6 +19,7 @@ from .safety import SafetyGuard, Verdict
 from .tools import ToolRegistry, default_registry
 from .types import AgentResult, Observation, Step, ToolCall
 from .world_state import WorldState
+from .audit import AuditLog
 
 logger = logging.getLogger("venable.agent")
 
@@ -31,7 +32,7 @@ class Agent:
         registry: Optional[ToolRegistry] = None,
         guard: Optional[SafetyGuard] = None,
         stop_on_error: bool = False,
-        audit=None,
+        audit: Optional[AuditLog] = None,
         world_state: Optional[WorldState] = None,
     ) -> None:
         self.config = config or Config()
@@ -39,7 +40,9 @@ class Agent:
         self.registry = registry or default_registry(self.config)
         self.guard = guard or SafetyGuard(self.config)
         self.stop_on_error = stop_on_error
-        self.audit = audit
+        # Always keep an audit trail. With no file path this is in-memory, so
+        # every action is recorded and reachable via ``agent.audit.entries()``.
+        self.audit = audit if audit is not None else AuditLog()
         self.world_state = world_state or WorldState()
         # Let a world-state-aware planner read live perception.
         bind = getattr(self.planner, "bind_world_state", None)
@@ -66,8 +69,7 @@ class Agent:
             attempt += 1
             obs = self._execute(call)
             obs.data["attempt"] = attempt
-            if self.audit is not None:
-                self.audit.record(step_num, call, verdict, obs)
+            self.audit.record(step_num, call, verdict, obs)
 
             can_retry = (
                 not obs.ok
@@ -102,8 +104,7 @@ class Agent:
                     error=f"blocked by safety guard: {verdict.reason}",
                     data={"risk": verdict.risk.value, "blocked": True},
                 )
-                if self.audit is not None:
-                    self.audit.record(step_num, call, verdict, obs)
+                self.audit.record(step_num, call, verdict, obs)
                 self.world_state.ingest_observation(obs)
                 result.steps.append(Step(call=call, observation=obs))
                 result.message = f"stopped: {obs.error}"
