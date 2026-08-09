@@ -14,7 +14,7 @@ plan ─▶ safety-gate ─▶ execute ─▶ observe ─▶ (repeat) ─▶ don
 ```bash
 pip install -e .            # core (no external deps)
 pip install -e ".[llm]"     # + Anthropic-backed planner
-pip install -e ".[gui]"     # + real screen capture (mss)
+pip install -e ".[gui]"     # + real screen capture (mss) and input (pyautogui)
 pip install -e ".[dev]"     # + pytest
 ```
 
@@ -31,8 +31,12 @@ list .
 ```
 
 Task-script verbs: `list [PATH]`, `read PATH`, `write PATH :: CONTENT`,
-`run COMMAND`, `screenshot [PATH]`, `delete PATH`, `done`. Lines starting with
-`#` are comments.
+`run COMMAND`, `screenshot [PATH]`, `delete PATH`, `click X Y [button]`,
+`move X Y`, `type TEXT`, `key NAME`, `hotkey a,b,c`, `wait SECONDS`, `done`.
+Lines starting with `#` are comments.
+
+Add `--audit path.jsonl` to record every action, its safety verdict, and its
+result as JSON Lines.
 
 Use a model instead of the rule parser with `--planner llm` (needs
 `ANTHROPIC_API_KEY` and the `llm` extra).
@@ -43,11 +47,17 @@ Use a model instead of the rule parser with `--planner llm` (needs
 | --- | --- |
 | `venable.types` | Plain dataclasses: `ToolCall`, `Observation`, `Step`, `AgentResult`, `Risk` |
 | `venable.config` | Config + workspace sandbox (env-overridable via `VENABLE_*`) |
-| `venable.tools` | `shell`, `read_file`, `write_file`, `list_dir`, `delete_file`, `screenshot` |
+| `venable.tools` | `shell`, file ops, `screenshot`, and input: `click`/`move_mouse`/`type_text`/`press_key`/`hotkey`/`wait` |
 | `venable.safety` | Risk classification, blocked-pattern denylist, confirmation gating |
 | `venable.planner` | `ScriptedPlanner`, `RuleBasedPlanner`, `LLMPlanner` |
 | `venable.agent` | The perceive/plan/gate/act loop |
+| `venable.audit` | JSONL audit trail of every action, verdict, and observation |
 | `venable.cli` | `venable` command-line entry point |
+
+Input tools (mouse/keyboard) and screen capture use a **pluggable backend**:
+they auto-detect a real backend (`pyautogui`/`mss`) when a display is present,
+degrade to a clear "unavailable" observation when headless, and accept an
+injected backend for testing.
 
 ## Safety model
 

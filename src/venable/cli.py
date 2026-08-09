@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 from .agent import Agent
+from .audit import AuditLog
 from .config import Config
 from .planner import LLMPlanner, RuleBasedPlanner
 from .safety import SafetyGuard
@@ -38,6 +39,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--max-steps", type=int, help="maximum number of steps")
     p.add_argument("--yes", "-y", action="store_true", help="auto-approve risky actions")
     p.add_argument("--dry-run", action="store_true", help="simulate side effects")
+    p.add_argument("--audit", type=Path, help="write a JSONL audit log to this path")
     p.add_argument("--verbose", "-v", action="store_true", help="debug logging")
     return p
 
@@ -86,10 +88,13 @@ def main(argv: list[str] | None = None) -> int:
     planner = LLMPlanner() if args.planner == "llm" else RuleBasedPlanner()
     confirm = None if args.yes else _interactive_confirm
     guard = SafetyGuard(config, confirm=confirm)
-    agent = Agent(planner, config=config, guard=guard)
+    audit = AuditLog(args.audit) if args.audit else None
+    agent = Agent(planner, config=config, guard=guard, audit=audit)
 
     result = agent.run(goal)
     print(render(result))
+    if audit is not None:
+        print(f"\nAudit log: {audit.count} entries written to {audit.path}")
     return 0 if result.success else 1
 
 

@@ -55,7 +55,11 @@ class SafetyGuard:
             return Risk.LOW
         if call.tool == "delete_file":
             return Risk.HIGH
-        if call.tool in {"read_file", "list_dir", "screenshot", "done"}:
+        # Input tools operate the live machine and can trigger arbitrary UI
+        # actions, so they carry medium risk.
+        if call.tool in {"click", "move_mouse", "type_text", "press_key", "hotkey"}:
+            return Risk.MEDIUM
+        if call.tool in {"read_file", "list_dir", "screenshot", "wait", "done"}:
             return Risk.SAFE
         # Unknown tools are treated conservatively.
         return Risk.MEDIUM

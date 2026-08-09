@@ -85,6 +85,27 @@ class RuleBasedPlanner:
                 actions.append(ToolCall("screenshot", {"path": rest or "screenshot.png"}, reason=line))
             elif verb == "delete":
                 actions.append(ToolCall("delete_file", {"path": rest}, reason=line))
+            elif verb == "click":
+                parts = rest.split()
+                if len(parts) < 2:
+                    raise ValueError(f"click needs X Y coords: {line!r}")
+                args = {"x": int(parts[0]), "y": int(parts[1])}
+                if len(parts) >= 3:
+                    args["button"] = parts[2]
+                actions.append(ToolCall("click", args, reason=line))
+            elif verb == "move":
+                parts = rest.split()
+                if len(parts) < 2:
+                    raise ValueError(f"move needs X Y coords: {line!r}")
+                actions.append(ToolCall("move_mouse", {"x": int(parts[0]), "y": int(parts[1])}, reason=line))
+            elif verb == "type":
+                actions.append(ToolCall("type_text", {"text": rest}, reason=line))
+            elif verb == "key":
+                actions.append(ToolCall("press_key", {"key": rest}, reason=line))
+            elif verb == "hotkey":
+                actions.append(ToolCall("hotkey", {"keys": rest}, reason=line))
+            elif verb == "wait":
+                actions.append(ToolCall("wait", {"seconds": float(rest or "0.5")}, reason=line))
             elif verb == "done":
                 actions.append(DONE)
             else:

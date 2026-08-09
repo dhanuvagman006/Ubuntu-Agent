@@ -53,6 +53,39 @@ def test_rule_based_unknown_verb():
         p.next_action("teleport somewhere", _hist(0))
 
 
+def test_rule_based_input_verbs():
+    goal = """
+    click 100 200
+    click 5 6 right
+    move 300 400
+    type hello world
+    key enter
+    hotkey ctrl,c
+    wait 0
+    """
+    p = RuleBasedPlanner()
+    a0 = p.next_action(goal, _hist(0))
+    assert a0.tool == "click" and a0.args == {"x": 100, "y": 200}
+    a1 = p.next_action(goal, _hist(1))
+    assert a1.args["button"] == "right"
+    a2 = p.next_action(goal, _hist(2))
+    assert a2.tool == "move_mouse" and a2.args == {"x": 300, "y": 400}
+    a3 = p.next_action(goal, _hist(3))
+    assert a3.tool == "type_text" and a3.args["text"] == "hello world"
+    a4 = p.next_action(goal, _hist(4))
+    assert a4.tool == "press_key" and a4.args["key"] == "enter"
+    a5 = p.next_action(goal, _hist(5))
+    assert a5.tool == "hotkey" and a5.args["keys"] == "ctrl,c"
+    a6 = p.next_action(goal, _hist(6))
+    assert a6.tool == "wait" and a6.args["seconds"] == 0.0
+
+
+def test_rule_based_click_needs_coords():
+    p = RuleBasedPlanner()
+    with pytest.raises(ValueError):
+        p.next_action("click 100", _hist(0))
+
+
 class _FakeBlock:
     type = "text"
 
